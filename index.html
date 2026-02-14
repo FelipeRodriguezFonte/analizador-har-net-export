@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Análisis del Flujo de Navegación</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <h1>Análisis del Flujo de Navegación</h1>
+        <div class="topbar-actions">
+          <button id="refreshBtn" class="btn btn-primary" type="button">Actualizar</button>
+          <button id="exportBtn" class="btn btn-dark" type="button">Exportar</button>
+          <label class="btn btn-dark import-btn">
+            <input id="fileInput" type="file" accept=".json,.har,.csv,application/json,text/csv" />
+            Importar
+          </label>
+        </div>
+      </header>
+
+      <section id="dropZone" class="drop-zone">
+        Arrastra aquí un archivo <code>net-export (.json)</code>, <code>HAR (.har)</code> o
+        <code>CSV exportado por esta app</code>, o pulsa
+        <strong>Importar</strong>.
+      </section>
+
+      <section id="errorBox" class="message message-error hidden" role="alert"></section>
+      <section id="infoBox" class="message message-info">
+        Carga un archivo para empezar.
+      </section>
+
+      <section id="kpiGrid" class="kpi-grid"></section>
+
+      <section class="panel">
+        <h2>Filtros</h2>
+
+        <div class="filters-grid">
+          <label class="field">
+            <span>Vista del grafo</span>
+            <select id="graphViewSelect">
+              <option value="top-level">Navegación top-level</option>
+              <option value="with-iframes">Navegación + iframes</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Conteo del flujo</span>
+            <select id="flowCountModeSelect">
+              <option value="exact">Transición exacta</option>
+              <option value="endpoint">Agrupado por endpoint</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Dominio de negocio (first-party)</span>
+            <select id="businessDomainSelect"></select>
+          </label>
+
+          <label class="field">
+            <span>Método HTTP</span>
+            <select id="methodFilter">
+              <option value="">Todos</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Código HTTP</span>
+            <input id="statusFilterInput" type="text" placeholder="Ej: 200, 4xx, >=400, 200-299" />
+          </label>
+
+          <label class="field checkbox-field">
+            <input id="onlyXhrFetch" type="checkbox" />
+            <span>Solo XHR/Fetch</span>
+          </label>
+
+          <label class="field checkbox-field">
+            <input id="hideThirdParty" type="checkbox" />
+            <span>Ocultar terceros</span>
+          </label>
+
+          <label class="field checkbox-field">
+            <input id="onlyPayload" type="checkbox" />
+            <span>Solo con response payload</span>
+          </label>
+
+          <label class="field wide-field">
+            <span>Regex URL</span>
+            <input id="regexUrlInput" type="text" placeholder="Ej: /api/v1/(clientes|cuentas)" />
+          </label>
+
+          <label class="field wide-field">
+            <span>Regex Headers (request + response)</span>
+            <input id="regexHeadersInput" type="text" placeholder="Ej: authorization|x-request-id|set-cookie" />
+          </label>
+
+          <label class="field wide-field">
+            <span>Búsqueda full-text en payloads</span>
+            <input id="payloadSearchInput" type="text" placeholder="Texto a buscar en request/response body" />
+          </label>
+
+          <label class="field checkbox-field">
+            <input id="payloadCaseSensitive" type="checkbox" />
+            <span>Sensible a mayúsculas/minúsculas</span>
+          </label>
+
+          <div class="filter-actions">
+            <button id="clearFiltersBtn" class="btn btn-ghost" type="button">Limpiar filtros</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Mapa del flujo</h2>
+          <button id="clearFlowSelectionBtn" class="btn btn-dark" type="button">Limpiar selección</button>
+        </div>
+        <p id="flowHint" class="hint">
+          Sin selección en el grafo. Haz clic en una transición para filtrar.
+        </p>
+
+        <div class="flow-board">
+          <div class="flow-header">
+            <span>Página anterior</span>
+            <span title="Frecuencia">N</span>
+            <span>Página destino</span>
+          </div>
+          <div id="flowRows" class="flow-rows"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Endpoints de red (agrupados)</h2>
+        <div class="table-wrap fixed-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Endpoint</th>
+                <th>Tipo</th>
+                <th>Total</th>
+                <th>Errores</th>
+                <th>Avg</th>
+                <th>P95</th>
+                <th>First-party</th>
+                <th>Origen principal</th>
+              </tr>
+            </thead>
+            <tbody id="endpointBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Detalle completo de peticiones</h2>
+        <div class="table-wrap fixed-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Fuente</th>
+                <th>Tab</th>
+                <th>Frame</th>
+                <th>Método</th>
+                <th>Tipo</th>
+                <th>Estado</th>
+                <th>Resp Body</th>
+                <th>URL</th>
+              </tr>
+            </thead>
+            <tbody id="requestBody"></tbody>
+          </table>
+        </div>
+
+        <p class="hint">
+          La disponibilidad del payload depende del formato: HAR suele incluirlo; net-export no siempre.
+        </p>
+
+        <div class="detail-head">
+          <div class="tab-buttons" id="detailTabs">
+            <button class="tab-btn active" data-tab="summary" type="button">Resumen</button>
+            <button class="tab-btn" data-tab="request" type="button">Request</button>
+            <button class="tab-btn" data-tab="response" type="button">Response</button>
+            <button class="tab-btn" data-tab="event" type="button">Evento JSON</button>
+          </div>
+          <button id="copyDetailBtn" class="btn btn-dark" type="button">Copiar</button>
+        </div>
+        <pre id="detailPre" class="detail-pre">Selecciona una request para ver el detalle.</pre>
+      </section>
+
+      <section class="panel">
+        <h2>Navegación por pestaña e iframe</h2>
+        <div class="table-wrap fixed-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Tab</th>
+                <th>Frame</th>
+                <th>Tipo</th>
+                <th>Desde</th>
+                <th>Hacia</th>
+                <th>Transición</th>
+              </tr>
+            </thead>
+            <tbody id="navigationBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Timeline completo</h2>
+        <div class="table-wrap fixed-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Tipo</th>
+                <th>Tab/Frame</th>
+                <th>Detalle</th>
+              </tr>
+            </thead>
+            <tbody id="timelineBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
